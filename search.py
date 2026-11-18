@@ -256,6 +256,8 @@ def run_search(keys, criteria, output_folder, search_name, print_no_match=False)
 
 if __name__ == "__main__":
     import sys
+    # Print as UTF-8 even when output is redirected (Windows defaults to cp1252)
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     # Allow key file override from command line: python search.py my_keys.txt
     keys_file = sys.argv[1] if len(sys.argv) > 1 else KEYS_FILE

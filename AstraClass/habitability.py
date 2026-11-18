@@ -242,6 +242,10 @@ def BodyHabitability(Hab_Data, Body_Type, Body_Mass, Body_SurfaceGravity, Dynamo
     else:
         energy_source = "none"
 
+    # Two subscores take their weight from a differently named Habitability_Data entry:
+    #   biochemistry <- scoring.temperature  (it scales the best-matching biochemistry,
+    #                                          whose temperature fit gates the match)
+    #   energy       <- scoring.stellar_radiation  (used even when tidal is dominant)
     subscores = {
         "biochemistry": {
             "value":  round(biochem_score, 4),

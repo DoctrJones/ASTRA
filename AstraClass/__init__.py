@@ -6,12 +6,13 @@ from .stellar import (
 from .orbital import (
     PoissonSample, Sigmoid, BodyCountLambda, BodyGiantProbability,
     BodyZoneDistribution, RandomNumberSet, GenerateBeltPopulation,
-    MutualHillRadius, GladmanMinSeparation, BodySMAPlacement
+    MutualHillRadius, GladmanMinSeparation, BodySMAPlacement,
+    TruncatedRayleigh, FluxEquivalentDistance, BodyOrbitShape, FitEccentricitiesToGaps
 )
 from .planetary import (
     BodyMassGeneration, BodyRadiusGeneration, BodyVolumeCalculation,
-    BodyDensityCalculation, BodySurfaceGravity, BodyCoreCaluclation,
-    BodyOrbitalMechanicsCaluclation
+    BodyDensityCalculation, BodySurfaceGravity, BodyCoreCalculation,
+    BodyOrbitalMechanicsCalculation, BodyAxialTilt
 )
 from .atmosphere import (
     BodyEscapeVelocity, BodyThermalVelocity, BodyGasRetention, BodyGeochemistry, BodyGasComposition,
@@ -40,92 +41,13 @@ from .habitability import (
     GAS_NAME_MAP
 )
 
-class AstraFunctions:
-    # Stellar
-    StellarClass = staticmethod(StellarClass)
-    GalaxyPosition = staticmethod(GalaxyPosition)
-    StellarSphereOfInfluence = staticmethod(StellarSphereOfInfluence)
-    StellarSpectralType = staticmethod(StellarSpectralType)
-    StellarMetallicity = staticmethod(StellarMetallicity)
-    StellarAbsoluteMagnitude = staticmethod(StellarAbsoluteMagnitude)
-    StellarGoldilocksBoundary = staticmethod(StellarGoldilocksBoundary)
-    StellarIceLine = staticmethod(StellarIceLine)
-    StellarRockyZone = staticmethod(StellarRockyZone)
-    StellarInnerBelt = staticmethod(StellarInnerBelt)
-    StellarGiantZone = staticmethod(StellarGiantZone)
-    StellarOuterBelt = staticmethod(StellarOuterBelt)
-    # Orbital
-    PoissonSample = staticmethod(PoissonSample)
-    Sigmoid = staticmethod(Sigmoid)
-    BodyCountLambda = staticmethod(BodyCountLambda)
-    BodyGiantProbability = staticmethod(BodyGiantProbability)
-    BodyZoneDistribution = staticmethod(BodyZoneDistribution)
-    RandomNumberSet = staticmethod(RandomNumberSet)
-    GenerateBeltPopulation = staticmethod(GenerateBeltPopulation)
-    MutualHillRadius = staticmethod(MutualHillRadius)
-    GladmanMinSeparation = staticmethod(GladmanMinSeparation)
-    BodySMAPlacement = staticmethod(BodySMAPlacement)
-    # Planetary
-    BodyMassGeneration = staticmethod(BodyMassGeneration)
-    BodyRadiusGeneration = staticmethod(BodyRadiusGeneration)
-    BodyVolumeCalculation = staticmethod(BodyVolumeCalculation)
-    BodyDensityCalculation = staticmethod(BodyDensityCalculation)
-    BodySurfaceGravity = staticmethod(BodySurfaceGravity)
-    BodyCoreCaluclation = staticmethod(BodyCoreCaluclation)
-    BodyOrbitalMechanicsCaluclation = staticmethod(BodyOrbitalMechanicsCaluclation)
-    # Atmosphere
-    GAS_TABLE = GAS_TABLE
-    BodyEscapeVelocity = staticmethod(BodyEscapeVelocity)
-    BodyThermalVelocity = staticmethod(BodyThermalVelocity)
-    BodyGasRetention = staticmethod(BodyGasRetention)
-    BodyGeochemistry = staticmethod(BodyGeochemistry)
-    BodyGasComposition = staticmethod(BodyGasComposition)
-    BodyAtmosphereMassFraction = staticmethod(BodyAtmosphereMassFraction)
-    BodyMeanMolecularWeight = staticmethod(BodyMeanMolecularWeight)
-    BodySurfacePressureCalculation = staticmethod(BodySurfacePressureCalculation)
-    BodyBareTemperature = staticmethod(BodyBareTemperature)
-    BodyAlbedo = staticmethod(BodyAlbedo)
-    BodyGreenhouseFactor = staticmethod(BodyGreenhouseFactor)
-    BodyCorrectedTemperature = staticmethod(BodyCorrectedTemperature)
-    BodyAtmospherics = staticmethod(BodyAtmospherics)
-    # Tectonics
-    TectonicActivity = staticmethod(TectonicActivity)
-    TectonicPlateCount = staticmethod(TectonicPlateCount)
-    TectonicMaxElevation = staticmethod(TectonicMaxElevation)
-    TectonicMaxDepth = staticmethod(TectonicMaxDepth)
-    TectonicOceanCoverage = staticmethod(TectonicOceanCoverage)
-    TectonicVolcanicActivity = staticmethod(TectonicVolcanicActivity)
-    TectonicErosionRate = staticmethod(TectonicErosionRate)
-    TectonicGeneratePlates = staticmethod(TectonicGeneratePlates)
-    TectonicBoundaryType = staticmethod(TectonicBoundaryType)
-    TectonicGenerateBoundaries = staticmethod(TectonicGenerateBoundaries)
-    TectonicGenerateHeightmap = staticmethod(TectonicGenerateHeightmap)
-    BodyTectonics = staticmethod(BodyTectonics)
-    # Moons
-    MoonRocheLimit = staticmethod(MoonRocheLimit)
-    MoonStableZone = staticmethod(MoonStableZone)
-    MoonMassGeneration = staticmethod(MoonMassGeneration)
-    MoonDensityGeneration = staticmethod(MoonDensityGeneration)
-    MoonRadiusFromDensity = staticmethod(MoonRadiusFromDensity)
-    MoonSurfaceGravity = staticmethod(MoonSurfaceGravity)
-    MoonDynamoFactor = staticmethod(MoonDynamoFactor)
-    MoonTidalAtmosphereGate = staticmethod(MoonTidalAtmosphereGate)
-    MoonOrbitalEccentricity = staticmethod(MoonOrbitalEccentricity)
-    MoonOrbitalPeriod = staticmethod(MoonOrbitalPeriod)
-    MoonOrbitalSpeed = staticmethod(MoonOrbitalSpeed)
-    MoonTidalHeating = staticmethod(MoonTidalHeating)
-    MoonTidalVolcanicFactor = staticmethod(MoonTidalVolcanicFactor)
-    MoonType = staticmethod(MoonType)
-    MoonTectonicsStub = staticmethod(MoonTectonicsStub)
-    GenerateMoon = staticmethod(GenerateMoon)
-    GenerateMoons = staticmethod(GenerateMoons)
-    # Habitability
-    GAS_NAME_MAP = GAS_NAME_MAP
-    HabitabilityRangeScore = staticmethod(HabitabilityRangeScore)
-    HabitabilityCheckOverrides = staticmethod(HabitabilityCheckOverrides)
-    HabitabilityAtmosphereScore = staticmethod(HabitabilityAtmosphereScore)
-    HabitabilityBiochemistryScore = staticmethod(HabitabilityBiochemistryScore)
-    HabitabilityDetermineTier = staticmethod(HabitabilityDetermineTier)
-    BodyHabitability = staticmethod(BodyHabitability)
-    HabitabilityTidalEnergyScore = staticmethod(HabitabilityTidalEnergyScore)
-    HabitabilityEnergyScore = staticmethod(HabitabilityEnergyScore)
+# AstraFunctions groups everything imported above under one name, so callers can
+# write AstraFunctions.StellarClass(...). It is built from the imports, so a new
+# function only needs adding to the import list.
+import types as _types
+
+AstraFunctions = type("AstraFunctions", (), {
+    _name: staticmethod(_obj) if isinstance(_obj, _types.FunctionType) else _obj
+    for _name, _obj in list(globals().items())
+    if not _name.startswith("_") and not isinstance(_obj, _types.ModuleType)
+})

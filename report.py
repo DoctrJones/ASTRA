@@ -207,6 +207,24 @@ def body_narrative(body, star_data):
             else:
                 sentences.append(f"Surface temperatures are {temp_desc} at {temp}°C.")
 
+    # Orbit shape and spin axis (absent in systems saved before v0.3.4)
+    orbit = body["orbit"]
+    ecc   = orbit.get("Eccentricity", {}).get("value", 0)
+    if ecc >= 0.1:
+        peri = orbit["Periapsis"]["value"]
+        apo  = orbit["Apoapsis"]["value"]
+        sentence = f"Its orbit is noticeably eccentric (e = {ecc}), swinging between {peri} and {apo} AU"
+        t_range = body["atmosphere"].get("Surface_Temperature_Range")
+        if btype != "giant" and t_range:
+            sentence += f", so the surface would range from about {t_range['apoapsis']}°C to {t_range['periapsis']}°C over a year without the moderating effect of air and oceans"
+        sentences.append(sentence + ".")
+    tilt = orbit.get("Axial_Tilt", {}).get("value")
+    if tilt is not None:
+        if tilt > 90:
+            sentences.append(f"Its axis is tilted {tilt}°, so it spins backwards relative to its orbit.")
+        elif tilt >= 60:
+            sentences.append(f"Its axis is tipped over by {tilt}°, so its poles take turns facing the star over a year.")
+
     # Tectonics
     if btype == "rocky":
         if tect == "Active":
@@ -407,10 +425,20 @@ def body_stats(body):
     # Orbit
     lines.append("  ── Orbit ─────────────────────────────────────")
     lines.append(field("Semi-Major Axis",   orb["Semi-Major-Axis"]["value"], "AU"))
+    if "Eccentricity" in orb:   # older saved systems don't have orbit shapes
+        lines.append(field("Eccentricity",      orb["Eccentricity"]["value"]))
+        lines.append(field("Periapsis / Apo.",  f"{orb['Periapsis']['value']} – {orb['Apoapsis']['value']}", "AU"))
+        lines.append(field("Inclination",       orb["Inclination"]["value"], "°"))
+        lines.append(field("Asc. Node / Arg. Peri.", f"{orb['Ascending_Node']['value']}° / {orb['Argument_Periapsis']['value']}°"))
     lines.append(field("Orbital Period",    orb["Orbital_Period"]["value"], "days"))
     lines.append(field("Orbital Speed",     orb["Orbital_Speed"]["value"], "km/s"))
+    if "Periapsis_Speed" in orb:
+        lines.append(field("Speed Range",       f"{orb['Apoapsis_Speed']['value']} – {orb['Periapsis_Speed']['value']}", "km/s"))
     lines.append(field("Rotational Period", orb["Rotational_Period"]["value"], "hours"))
-    lines.append(field("Hill Radius",       f"{orb['Hill_Radius']['value']} AU / {orb.get('Hill_Radius_km', {}).get('value', 'N/A')} km"))
+    if "Axial_Tilt" in orb:
+        lines.append(field("Axial Tilt",        orb["Axial_Tilt"]["value"], "°"))
+    hill_label = "Hill Radius (peri.)" if "Eccentricity" in orb else "Hill Radius"
+    lines.append(field(hill_label,          f"{orb['Hill_Radius']['value']} AU / {orb.get('Hill_Radius_km', {}).get('value', 'N/A')} km"))
     roche = orb.get("Roche_Limit", {})
     roche_val = f"{roche.get('value_AU', 'N/A')} AU / {roche.get('value_km', 'N/A')} km"
     lines.append(field("Roche Limit",       roche_val))
@@ -443,6 +471,9 @@ def body_stats(body):
         lines.append(field("Outgassing",         f"{geo['Outgassing']} ({geo['Volcanism']} volcanism)"))
     lines.append(field("Surface Pressure",   atmo["Surface_Pressure"]["value"], "atm"))
     lines.append(field("Surface Temp",       atmo["Surface_Temperature"]["value"], "°C"))
+    if "Surface_Temperature_Range" in atmo:
+        t_range = atmo["Surface_Temperature_Range"]
+        lines.append(field("Temp at Apo. / Peri.", f"{t_range['apoapsis']} / {t_range['periapsis']}", "°C"))
     lines.append(field("Bare Temp",          atmo["Bare_Temperature"]["value"], "°C"))
     lines.append(field("Albedo",             atmo["Albedo"]["value"]))
     lines.append(field("Greenhouse Multi.",  atmo["Greenhouse_Multiplier"]["value"]))
@@ -455,6 +486,9 @@ def body_stats(body):
     lines.append(field("Mean Mol. Weight",  atmo["Mean_Molecular_Weight"]["value"], "u"))
     lines.append(field("Scale Height",       atmo["Scale_Height"]["value"], "km"))
     lines.append(field("Irradiance",         atmo["Irradiance"]["value"], "W/m²"))
+    if "Irradiance_Range" in atmo:
+        i_range = atmo["Irradiance_Range"]
+        lines.append(field("Irradiance Range",   f"{i_range['apoapsis']} – {i_range['periapsis']}", "W/m²"))
     lines.append(field("Atmo Mass Fraction", atmo["Atmosphere_Mass_Fraction"]["value"]))
     lines.append(field("Atmo Mass",          atmo["Atmosphere_Mass"]["value"], "kg"))
     if atmo.get("Composition"):
@@ -529,6 +563,8 @@ def moon_stats(moon):
     lines.append("    ── Orbit (around parent) ───────────────────")
     lines.append(field("SMA",                f"{orb['SMA_parent']['value']} AU / {orb['SMA_parent_km']['value']} km", width=30))
     lines.append(field("Eccentricity",       orb["eccentricity"]["value"], width=30))
+    if "inclination" in orb:
+        lines.append(field("Inclination",        orb["inclination"]["value"], "° to parent equator", width=30))
     lines.append(field("Orbital Period",     orb["orbital_period"]["value"], "hours", width=30))
     lines.append(field("Orbital Speed",      orb["orbital_speed"]["value"], "km/s", width=30))
 

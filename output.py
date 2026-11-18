@@ -29,7 +29,7 @@ def print_system(system):
     print(f"Giant Zone (AU):         {zones['Star_GiantZone']}")
     print(f"Outer Belt (AU):         {zones['Star_OuterBelt']}")
     print(divider_sm)
-    print(f"Body Count (Lambda):     {star['lambda']['raw']:.3f} → {star['lambda']['corrected']} bodies")
+    print(f"Body Count (Lambda):     {star['lambda']['raw']:.3f} -> {star['lambda']['corrected']} bodies")
     print(f"Rocky: {system['rocky_count']}  Giant: {system['giant_count']}")
     print(f"Zones:                   {system['orbital_zones']}")
     print(f"Rocky SMA's:             {system['rocky_sma']}")

@@ -22,6 +22,33 @@ def PoissonSample(key, lamb):
 def Sigmoid(z):
     return 1.0 / (1.0 + math.exp(-z))
 
+def TruncatedRayleigh(sigma, cap):
+    """One Rayleigh(sigma) draw truncated to [0, cap], by inverting the CDF over
+    [0, F(cap)] (a single random() call, so seed streams stay predictable)."""
+    if sigma <= 0 or cap <= 0:
+        return 0.0
+    u = random.uniform(0.0, 1.0 - math.exp(-cap**2 / (2 * sigma**2)))
+    return min(cap, sigma * math.sqrt(-2.0 * math.log(1.0 - u)))
+
+def FluxEquivalentDistance(sma_AU, eccentricity):
+    """Circular-orbit distance that receives the same orbit-averaged starlight
+    as an orbit with this SMA and eccentricity: a * (1 - e^2)^(1/4).
+    (Average flux over an eccentric orbit is L / (4 pi a^2 sqrt(1 - e^2)).)"""
+    return sma_AU * (1.0 - eccentricity**2) ** 0.25
+
+def BodyOrbitShape(key, body_type_tag, slot, params):
+    """Orbit shape for one body: eccentricity, inclination to the system plane,
+    longitude of ascending node and argument of periapsis (degrees).
+    slot = the body's position within its type (0 = innermost), so the draw does
+    not depend on how many bodies of other types exist. params: Model_Data system.orbits.<type>."""
+    random.seed(key + body_type_tag + "orbit" + str(slot))
+    return {
+        "eccentricity":        TruncatedRayleigh(params["eccentricity_sigma"], params["eccentricity_max"]),
+        "inclination":         TruncatedRayleigh(params["inclination_sigma_deg"], params["inclination_max_deg"]),
+        "ascending_node":      random.uniform(0.0, 360.0),
+        "argument_periapsis":  random.uniform(0.0, 360.0),
+    }
+
 def BodyCountLambda(Star_Class, Star_Metallicity):
     BaseRate = Star_Data[Star_Class][0]['lambda']
     params = Model["body_count"]
@@ -165,6 +192,28 @@ def BodySMAPlacement(key, N, zone_min, zone_max, star_Mo, rep_mass_Me, body_type
     # Round to 4 significant figures for small orbits (at least 3 decimals), so
     # rounding can't eat the tiny gaps around low-mass stars.
     return [round(a, max(3, 3 - math.floor(math.log10(a)))) for a in smas]
+
+def FitEccentricitiesToGaps(smas, eccentricities, star_Mo, rep_mass_Me, k):
+    """Reduces eccentricities that are too large for the gaps BodySMAPlacement left.
+
+    Neighbours must keep the Gladman distance (k mutual Hill radii) between the
+    inner body's apoapsis a(1+e) and the outer body's periapsis a(1-e). Where a
+    pair's drawn eccentricities break that, both are scaled down by the same
+    factor until it just holds. Positions never move, so tightly packed systems
+    end up near-circular, as real compact multi-planet systems are.
+    smas and eccentricities are innermost first. Returns the fitted list."""
+    ratio = 1.0 + GladmanMinSeparation(1.0, rep_mass_Me, rep_mass_Me, star_Mo, k=k)
+    ecc = list(eccentricities)
+    # One inner-to-outer pass is enough: shrinking a body's eccentricity only
+    # ever makes its other pair easier to satisfy
+    for j in range(len(smas) - 1):
+        allowed = smas[j + 1] / smas[j] / ratio   # largest (1+e_in)/(1-e_out) the gap allows
+        if (1 + ecc[j]) / (1 - ecc[j + 1]) > allowed:
+            denom = ecc[j] + allowed * ecc[j + 1]
+            scale = max(0.0, (allowed - 1) / denom) if denom > 0 else 0.0
+            ecc[j] *= scale
+            ecc[j + 1] *= scale
+    return ecc
 
 def RandomNumberSet(key, N, min, max, S):
     """Legacy fixed-spacing SMA placement. Retained for belt population

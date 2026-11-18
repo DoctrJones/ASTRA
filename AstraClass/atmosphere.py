@@ -1,6 +1,7 @@
 import json, random, math
 from .config import project_path
 from .tectonics import TectonicVolcanicActivity
+from .orbital import FluxEquivalentDistance
 
 with open(project_path("Model_Data.json"), "r", encoding="utf-8") as f:
     Model = json.load(f)["atmosphere"]
@@ -624,13 +625,17 @@ def BodyCorrectedTemperature(Star_Lo, Body_SMA, Albedo, Greenhouse_Multiplier, T
     Corrected_K = Equilibrium_K * Greenhouse_Multiplier
     return round(Corrected_K - 273.15, 2)
 
-def BodyAtmospherics(key, Dynamo_Factor, Body_SurfaceGravity, Body_Radius, Star_R, Star_T, Body_SMA, Star_Lo, Body_Type, Body_Mass, index, Body_Subclass=None, Subclass_Data=None, Tidal_Heat_Flux=0.0, seed_suffix="", Star_Metallicity=0.0, Star_IceLine=None):
+def BodyAtmospherics(key, Dynamo_Factor, Body_SurfaceGravity, Body_Radius, Star_R, Star_T, Body_SMA, Star_Lo, Body_Type, Body_Mass, index, Body_Subclass=None, Subclass_Data=None, Tidal_Heat_Flux=0.0, seed_suffix="", Star_Metallicity=0.0, Star_IceLine=None, Eccentricity=0.0):
+    """Eccentricity is the orbit around the star (a moon passes its parent's).
+    Climate uses the orbit-averaged starlight, via the flux-equivalent distance;
+    formation chemistry and stripping still use the true SMA."""
     random.seed(key + str(index))
     SBSigma = 5.67e-8
     Re = 6378  # km
-    Body_SMA_km = Body_SMA * 1.496e8
-    Body_Irradiance = round(((Star_R**2 * SBSigma * Star_T**4) / (Body_SMA_km**2)), 3)
-    Bare_Temperature = BodyBareTemperature(Star_Lo, Body_SMA)
+    Flux_Distance = FluxEquivalentDistance(Body_SMA, Eccentricity)
+    Flux_Distance_km = Flux_Distance * 1.496e8
+    Body_Irradiance = round(((Star_R**2 * SBSigma * Star_T**4) / (Flux_Distance_km**2)), 3)
+    Bare_Temperature = BodyBareTemperature(Star_Lo, Flux_Distance)
 
     classes = Model["classes"]
     if Dynamo_Factor >= classes["thick_min_dynamo"]:
@@ -690,7 +695,7 @@ def BodyAtmospherics(key, Dynamo_Factor, Body_SurfaceGravity, Body_Radius, Star_
                             "runaway": False, "vapour_atm": 0.0, "pressure_atm": Surface_Pressure}
     Haze_Index = Optical_Depth = Shortwave_Aloft = 0.0
     Greenhouse_Multiplier = 1.0
-    Equilibrium_K = BodyCorrectedTemperature(Star_Lo, Body_SMA, loop["start_albedo"], 1.0, Tidal_Heat_Flux) + 273.15
+    Equilibrium_K = BodyCorrectedTemperature(Star_Lo, Flux_Distance, loop["start_albedo"], 1.0, Tidal_Heat_Flux) + 273.15
     # Worlds that formed inside the ice line start hot (magma-ocean aftermath), so bistable ones
     # (ice-albedo) settle on the warm branch when it exists; icy bodies accreted cold.
     hot_start = traits is not None and Body_Type != "giant" and not traits["beyond_ice_line"]
@@ -710,7 +715,7 @@ def BodyAtmospherics(key, Dynamo_Factor, Body_SurfaceGravity, Body_Radius, Star_
         if Body_Type != "giant":
             Greenhouse_Pressure = Total_Pressure
         Body_Albedo = BodyAlbedo(fractions, Body_Type, Total_Pressure, Surface_K, Haze_Index, has_ocean)
-        Equilibrium_K = BodyCorrectedTemperature(Star_Lo, Body_SMA, Body_Albedo, 1.0, Tidal_Heat_Flux) + 273.15
+        Equilibrium_K = BodyCorrectedTemperature(Star_Lo, Flux_Distance, Body_Albedo, 1.0, Tidal_Heat_Flux) + 273.15
         gh_comp = {FORMULA[n]: {"value": v} for n, v in fractions.items()} or None
         Greenhouse_Multiplier, Optical_Depth, Shortwave_Aloft, Haze_Index = BodyGreenhouseFactor(
             gh_comp, Greenhouse_Pressure, Body_SurfaceGravity, Equilibrium_K, Star_T)
@@ -723,7 +728,15 @@ def BodyAtmospherics(key, Dynamo_Factor, Body_SurfaceGravity, Body_Radius, Star_
             damping *= 0.5
         last_step = step
         Surface_K += damping * step
-    Corrected_Temperature = BodyCorrectedTemperature(Star_Lo, Body_SMA, Body_Albedo, Greenhouse_Multiplier, Tidal_Heat_Flux)
+    Corrected_Temperature = BodyCorrectedTemperature(Star_Lo, Flux_Distance, Body_Albedo, Greenhouse_Multiplier, Tidal_Heat_Flux)
+    # Closest and furthest approach: the same climate (albedo, greenhouse) in the starlight
+    # at each point. An upper bound on the swing; oceans and thick air damp the real one.
+    Periapsis_AU = Body_SMA * (1 - Eccentricity)
+    Apoapsis_AU  = Body_SMA * (1 + Eccentricity)
+    Periapsis_Temperature = BodyCorrectedTemperature(Star_Lo, Periapsis_AU, Body_Albedo, Greenhouse_Multiplier, Tidal_Heat_Flux)
+    Apoapsis_Temperature  = BodyCorrectedTemperature(Star_Lo, Apoapsis_AU, Body_Albedo, Greenhouse_Multiplier, Tidal_Heat_Flux)
+    Periapsis_Irradiance  = round(Body_Irradiance * (Flux_Distance / Periapsis_AU) ** 2, 3)
+    Apoapsis_Irradiance   = round(Body_Irradiance * (Flux_Distance / Apoapsis_AU) ** 2, 3)
     if Body_Type != "giant" and Body_Atmosphere:
         Surface_Pressure = Total_Pressure          # sum of partial pressures, including any steam
         # Atmosphere mass and mass fraction follow from the pressure (P = M_atm g / 4 pi R^2)
@@ -782,7 +795,10 @@ def BodyAtmospherics(key, Dynamo_Factor, Body_SurfaceGravity, Body_Radius, Star_
         "Exosphere_Radius": {"value": round(Body_ExosphereRadius, 3) if Body_Atmosphere else "NONE", "unit": "Re"},
         "Exosphere_Height": {"value": round(Body_ExosphereAltitude, 3) if Body_Atmosphere else "NONE", "unit": "Re"},
         "Atmosphere_Volume": {"value": Body_AtmosphereVolume if Body_Atmosphere else "NONE", "unit": "km^3"},
-        "Irradiance": {"value": Body_Irradiance, "unit": "W/m^2"},
+        "Irradiance": {"value": Body_Irradiance, "unit": "W/m^2", "note": "Averaged over the orbit"},
+        "Irradiance_Range": {"periapsis": Periapsis_Irradiance, "apoapsis": Apoapsis_Irradiance, "unit": "W/m^2"},
         "Bare_Temperature": {"value": Bare_Temperature, "unit": "C"},
-        "Surface_Temperature": {"value": Corrected_Temperature, "unit": "C"}
+        "Surface_Temperature": {"value": Corrected_Temperature, "unit": "C", "note": "Orbit average"},
+        "Surface_Temperature_Range": {"periapsis": Periapsis_Temperature, "apoapsis": Apoapsis_Temperature, "unit": "C",
+                                      "note": "Equilibrium at closest and furthest approach; oceans and thick atmospheres damp the real swing"}
     }

@@ -1,5 +1,6 @@
 import json, random, math
 from .config import project_path
+from .orbital import TruncatedRayleigh, FluxEquivalentDistance
 
 with open(project_path("Model_Data.json"), "r") as f:
     Model = json.load(f)["planetary"]
@@ -98,7 +99,7 @@ def BodySurfaceGravity(Body_Mass, Body_Radius):
     Body_Radius_m = Body_Radius * Earth_Radius
     return round((G * Body_Mass_kg) / (Body_Radius_m**2), 4)
 
-def BodyCoreCaluclation(key, Star_Metallicity, Body_Type, Body_Mass, index, Body_Subclass=None, Subclass_Data=None):
+def BodyCoreCalculation(key, Star_Metallicity, Body_Type, Body_Mass, index, Body_Subclass=None, Subclass_Data=None):
     random.seed(key + str(index) + "core")
     core = Model["core"]
     base_mu = math.log(core["cmf_median"])
@@ -171,19 +172,41 @@ def BodyCoreCaluclation(key, Star_Metallicity, Body_Type, Body_Mass, index, Body
     }
     return Body_CoreMass, Body_CoreData
 
-def BodyOrbitalMechanicsCaluclation(Star_Mass, Body_SMA, Body_Mass, Body_Radius, Star_Zones):
+def BodyAxialTilt(params):
+    """Axial tilt in degrees (Model_Data planetary.axial_tilt). Uses the current
+    random state; the caller seeds it."""
+    if random.random() < params["high_tilt_probability"]:
+        # Spin axis random in 3D: cos(tilt) uniform, so 0-180 deg weighted toward 90
+        return math.degrees(math.acos(random.uniform(-1.0, 1.0)))
+    return TruncatedRayleigh(params["sigma_deg"], params["max_deg"])
+
+def BodyOrbitalMechanicsCalculation(key, index, Star_Mass, Body_SMA, Body_Mass, Body_Radius, Star_Zones, Orbit_Shape=None):
+    """Orbit and spin properties. Orbit_Shape comes from orbital.BodyOrbitShape;
+    None means a circular orbit in the system plane."""
     Sol_Mass = 1.989e30
     Earth_Mass = 5.972e24
     AU = 1.496e11
     G = 6.6743e-11
     Earth_Radius_km = 6371
+    Shape = Orbit_Shape or {"eccentricity": 0.0, "inclination": 0.0, "ascending_node": 0.0, "argument_periapsis": 0.0}
+    e = Shape["eccentricity"]
     Star_Mass_kg = Star_Mass * Sol_Mass
     Body_Mass_kg = Body_Mass * Earth_Mass
     Body_SMA_m = AU * Body_SMA
+    Periapsis_AU = Body_SMA * (1 - e)
+    Apoapsis_AU  = Body_SMA * (1 + e)
+    # Mean speed (circular-orbit equivalent); vis-viva gives the extremes
     Body_OrbitalSpeed = math.sqrt((G * Star_Mass_kg) / Body_SMA_m) / 1000
+    Periapsis_Speed = math.sqrt(G * Star_Mass_kg * (2 / (Periapsis_AU * AU) - 1 / Body_SMA_m)) / 1000
+    Apoapsis_Speed  = math.sqrt(G * Star_Mass_kg * (2 / (Apoapsis_AU * AU) - 1 / Body_SMA_m)) / 1000
     Body_OrbitalPeriod = (math.sqrt((4 * (math.pi**2)) / (G * (Star_Mass_kg + Body_Mass_kg)) * (Body_SMA_m**3))) / 86400
-    Body_HillRadius = (Body_SMA_m * ((Body_Mass_kg / (3 * Star_Mass_kg))**(1/3))) / AU
+    # Hill radius at periapsis, where the star pulls hardest: this bounds stable moon orbits
+    Body_HillRadius = (Periapsis_AU * AU * ((Body_Mass_kg / (3 * Star_Mass_kg))**(1/3))) / AU
+    # Own seed stream: the draw used to inherit whatever state the core calculation
+    # left behind, so any change there silently changed every rotation period.
+    random.seed(key + str(index) + "rotation")
     Tangential_Velocity = random.uniform(*Model["equatorial_speed_range_kms"])
+    Axial_Tilt = BodyAxialTilt(Model["axial_tilt"])
     Rotational_Period = ((2 * math.pi * (Body_Radius * Earth_Radius_km)) / round(Tangential_Velocity, 4) / 3600)
     Zone_Lookup = [
         ("Rocky Zone",  Star_Zones["Star_RockyZone"]),
@@ -196,15 +219,25 @@ def BodyOrbitalMechanicsCaluclation(Star_Mass, Body_SMA, Body_Mass, Body_Radius,
         if zone_range[0] <= Body_SMA <= zone_range[1]:
             Orbital_Zone = zone_name
             break
+    # Goldilocks is about the starlight received, so judge it on the orbit-averaged flux
     Goldilocks = Star_Zones["Star_GoldilocksZone"]
-    In_Goldilocks = Goldilocks[0] <= Body_SMA <= Goldilocks[1]
+    In_Goldilocks = Goldilocks[0] <= FluxEquivalentDistance(Body_SMA, e) <= Goldilocks[1]
     return {
         "Semi-Major-Axis": {"value": Body_SMA, "unit": "AU"},
+        "Eccentricity": {"value": round(e, 4)},
+        "Periapsis": {"value": round(Periapsis_AU, 5), "unit": "AU"},
+        "Apoapsis": {"value": round(Apoapsis_AU, 5), "unit": "AU"},
+        "Inclination": {"value": round(Shape["inclination"], 3), "unit": "deg", "note": "Relative to the system plane"},
+        "Ascending_Node": {"value": round(Shape["ascending_node"], 2), "unit": "deg"},
+        "Argument_Periapsis": {"value": round(Shape["argument_periapsis"], 2), "unit": "deg"},
         "Orbital_Speed": {"value": round(Body_OrbitalSpeed, 4), "unit": "km/s"},
+        "Periapsis_Speed": {"value": round(Periapsis_Speed, 4), "unit": "km/s"},
+        "Apoapsis_Speed": {"value": round(Apoapsis_Speed, 4), "unit": "km/s"},
         "Orbital_Period": {"value": round(Body_OrbitalPeriod, 4), "unit": "days"},
         "Rotational_Speed": {"value": round(Tangential_Velocity, 4), "unit": "km/s"},
         "Rotational_Period": {"value": round(Rotational_Period, 4), "unit": "hours"},
-        "Hill_Radius": {"value": round(Body_HillRadius, 4), "unit": "AU"},
+        "Axial_Tilt": {"value": round(Axial_Tilt, 2), "unit": "deg", "note": "Over 90 = retrograde spin"},
+        "Hill_Radius": {"value": round(Body_HillRadius, 4), "unit": "AU", "note": "At periapsis"},
         "Orbital_Zone": {"value": Orbital_Zone},
         "In_Goldilocks": {"value": In_Goldilocks}
     }

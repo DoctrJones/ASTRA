@@ -138,11 +138,13 @@ def assign_rocky_subclass(Body_Mass, Planet_Data):
     else:
         return "terrestrial", terrestrial_data
 
-def generate_body(key, index, Body_Type, Body_SMA, star, Habitability_Data, Planet_Data, Model_Data, Rocky_Count=1, Giant_Count=1):
+def generate_body(key, index, Body_Type, Body_SMA, star, Habitability_Data, Planet_Data, Model_Data, Rocky_Count=1, Giant_Count=1, Orbit_Shape=None):
     """Generates all properties for a single orbital body. Returns a body data dict.
     Rocky_Count and Giant_Count are the actual placed body counts post-Gladman reduction,
     used by BodyMassGeneration to correctly apply the competitive disk mass factor (f_Comp).
+    Orbit_Shape (from BodyOrbitShape) sets eccentricity and inclination; None = circular.
     """
+    Body_Eccentricity = Orbit_Shape["eccentricity"] if Orbit_Shape else 0.0
 
     # Assign subclass before any downstream calls.
     # Giants: provisional mass draw first (same seed = same result), then classify.
@@ -170,11 +172,12 @@ def generate_body(key, index, Body_Type, Body_SMA, star, Habitability_Data, Plan
     Body_Radius        = AstraFunctions.BodyRadiusGeneration(key, Body_Mass, Body_Type, index, Body_Subclass, Subclass_Data)
     Body_Volume        = AstraFunctions.BodyVolumeCalculation(Body_Radius)
     Body_Density       = AstraFunctions.BodyDensityCalculation(Body_Mass, Body_Volume)
-    Body_CoreMass, Body_CoreData = AstraFunctions.BodyCoreCaluclation(key, star["Star_Metallicity"], Body_Type, Body_Mass, index, Body_Subclass, Subclass_Data)
-    Body_OrbitalData   = AstraFunctions.BodyOrbitalMechanicsCaluclation(star["Star_Mo"], Body_SMA, Body_Mass, Body_Radius, star["zones"])
+    Body_CoreMass, Body_CoreData = AstraFunctions.BodyCoreCalculation(key, star["Star_Metallicity"], Body_Type, Body_Mass, index, Body_Subclass, Subclass_Data)
+    Body_OrbitalData   = AstraFunctions.BodyOrbitalMechanicsCalculation(key, index, star["Star_Mo"], Body_SMA, Body_Mass, Body_Radius, star["zones"], Orbit_Shape)
     Body_SurfaceGravity = AstraFunctions.BodySurfaceGravity(Body_Mass, Body_Radius)
     Body_AtmosphericData = AstraFunctions.BodyAtmospherics(key, Body_CoreData["Dynamo_Factor"]["value"], Body_SurfaceGravity, Body_Radius, star["Star_km"], star["Star_T"], Body_SMA, star["Star_Lo"], Body_Type, Body_Mass, index, Body_Subclass, Subclass_Data,
-                                                           Star_Metallicity=star["Star_Metallicity"], Star_IceLine=star["zones"]["Star_IceLine"])
+                                                           Star_Metallicity=star["Star_Metallicity"], Star_IceLine=star["zones"]["Star_IceLine"],
+                                                           Eccentricity=Body_Eccentricity)
     Body_Name          = star["name"] + "-" + str(index + 1)
 
     Surface_Pressure = Body_AtmosphericData["Surface_Pressure"]["value"]
@@ -217,7 +220,8 @@ def generate_body(key, index, Body_Type, Body_SMA, star, Habitability_Data, Plan
         Body_SMA, Body_Hill_Radius_AU, Body_Name,
         star["Star_Lo"], star["Star_km"], star["Star_T"],
         star["Star_Metallicity"], star["zones"],
-        Habitability_Data, Planet_Data
+        Habitability_Data, Planet_Data,
+        body_eccentricity=Body_Eccentricity
     )
     # Inject Roche limit and Hill radius into orbit dict for output
     Body_Roche_AU = round(Body_Roche_m / 1.496e11, 6) if Body_Roche_m > 0 else None
@@ -251,20 +255,24 @@ def generate_body(key, index, Body_Type, Body_SMA, star, Habitability_Data, Plan
         "rings":       Body_Rings,
     }
 
-def generate_dwarf(key, index, dwarf_type, dwarf_SMA, star, Habitability_Data, Planet_Data, belt_tag):
+def generate_dwarf(key, index, dwarf_type, dwarf_SMA, star, Habitability_Data, Planet_Data, belt_tag, Model_Data):
     """Generates a single dwarf body. Simplified pipeline — no full tectonics."""
     # Belt-specific seed key — with the bare key, dwarf N shared every seed with planet N.
     dwarf_key = key + belt_tag + "belt"
+    # Belt bodies may cross each other's orbits (as in the asteroid belt), so their
+    # shapes are drawn freely rather than constrained by spacing
+    Orbit_Shape = AstraFunctions.BodyOrbitShape(dwarf_key, "dwarf", index, Model_Data["system"]["orbits"]["dwarf"])
     Dwarf_Data = next(e for e in Planet_Data["dwarf"] if e["class"] == dwarf_type)
     Body_Mass          = AstraFunctions.BodyMassGeneration(dwarf_key, star["body_mass_scale"], star["Star_Mo"], star["Star_Metallicity"], dwarf_type, 1, index, Subclass_Data=Dwarf_Data)
     Body_Radius        = AstraFunctions.BodyRadiusGeneration(dwarf_key, Body_Mass, dwarf_type, index, Subclass_Data=Dwarf_Data)
     Body_Volume        = AstraFunctions.BodyVolumeCalculation(Body_Radius)
     Body_Density       = AstraFunctions.BodyDensityCalculation(Body_Mass, Body_Volume)
-    Body_CoreMass, Body_CoreData = AstraFunctions.BodyCoreCaluclation(dwarf_key, star["Star_Metallicity"], dwarf_type, Body_Mass, index)
-    Body_OrbitalData   = AstraFunctions.BodyOrbitalMechanicsCaluclation(star["Star_Mo"], dwarf_SMA, Body_Mass, Body_Radius, star["zones"])
+    Body_CoreMass, Body_CoreData = AstraFunctions.BodyCoreCalculation(dwarf_key, star["Star_Metallicity"], dwarf_type, Body_Mass, index)
+    Body_OrbitalData   = AstraFunctions.BodyOrbitalMechanicsCalculation(dwarf_key, index, star["Star_Mo"], dwarf_SMA, Body_Mass, Body_Radius, star["zones"], Orbit_Shape)
     Body_SurfaceGravity = AstraFunctions.BodySurfaceGravity(Body_Mass, Body_Radius)
     Body_AtmosphericData = AstraFunctions.BodyAtmospherics(dwarf_key, Body_CoreData["Dynamo_Factor"]["value"], Body_SurfaceGravity, Body_Radius, star["Star_km"], star["Star_T"], dwarf_SMA, star["Star_Lo"], dwarf_type, Body_Mass, index,
-                                                           Star_Metallicity=star["Star_Metallicity"], Star_IceLine=star["zones"]["Star_IceLine"])
+                                                           Star_Metallicity=star["Star_Metallicity"], Star_IceLine=star["zones"]["Star_IceLine"],
+                                                           Eccentricity=Orbit_Shape["eccentricity"])
     Body_Name          = star["name"] + "-" + belt_tag[0].upper() + "B-" + str(index + 1)
 
     Surface_Pressure = Body_AtmosphericData["Surface_Pressure"]["value"]
@@ -299,7 +307,7 @@ def generate_dwarf(key, index, dwarf_type, dwarf_SMA, star, Habitability_Data, P
         "habitability":   Body_HabitabilityData,
     }
 
-def generate_belt(key, belt_tag, dwarf_type, star, Habitability_Data, Planet_Data):
+def generate_belt(key, belt_tag, dwarf_type, star, Habitability_Data, Planet_Data, Model_Data):
     """Generates all dwarf bodies for a single belt. Returns list of dwarf dicts."""
     belt_zone = star["zones"]["Star_InnerBelt"] if belt_tag == "inner" else star["zones"]["Star_OuterBelt"]
     has_giant = star.get("has_giant", False)
@@ -310,7 +318,7 @@ def generate_belt(key, belt_tag, dwarf_type, star, Habitability_Data, Planet_Dat
 
     dwarfs = []
     for i, sma in enumerate(smas):
-        dwarf = generate_dwarf(key, i, dwarf_type, sma, star, Habitability_Data, Planet_Data, belt_tag)
+        dwarf = generate_dwarf(key, i, dwarf_type, sma, star, Habitability_Data, Planet_Data, belt_tag, Model_Data)
         dwarfs.append(dwarf)
     return dwarfs
 
@@ -350,6 +358,20 @@ def generate_system(key):
     # Reconcile counts with what actually fit in the zones
     Body_RockyCount = len(Body_RockySMA)
     Body_GiantCount = len(Body_GiantSMA)
+
+    # Orbit shapes (slot 0 = innermost of each type). Positions are already fixed, so any
+    # eccentricity too large for the gap to a neighbour is reduced until orbits keep the
+    # Gladman distance; packed systems end up near-circular, as real ones are.
+    Orbits = Model_Data["system"]["orbits"]
+    Body_Orbits = []
+    for Type_Tag, Type_SMA in (("rocky", Body_RockySMA), ("giant", Body_GiantSMA)):
+        Shapes = [AstraFunctions.BodyOrbitShape(key, Type_Tag, s, Orbits[Type_Tag]) for s in range(len(Type_SMA))]
+        Fitted = AstraFunctions.FitEccentricitiesToGaps(
+            Type_SMA, [o["eccentricity"] for o in Shapes], star["Star_Mo"],
+            Placement[Type_Tag]["representative_mass"], Placement[Type_Tag]["k"])
+        for Shape, e in zip(Shapes, Fitted):
+            Shape["eccentricity"] = e
+        Body_Orbits += Shapes
     # Rebuild zone list to match actual placed counts
     rocky_zones = ["rocky"] * Body_RockyCount
     giant_zones = ["giant"] * Body_GiantCount
@@ -364,12 +386,13 @@ def generate_system(key):
     for i, Body_Type in enumerate(Star_OrbitalZones):
         Body_SMA = Body_RockySMA[i] if Body_Type == "rocky" else Body_GiantSMA[i - Body_RockyCount]
         body = generate_body(key, i, Body_Type, Body_SMA, star, Habitability_Data, Planet_Data, Model_Data,
-                             Rocky_Count=Body_RockyCount, Giant_Count=Body_GiantCount)
+                             Rocky_Count=Body_RockyCount, Giant_Count=Body_GiantCount,
+                             Orbit_Shape=Body_Orbits[i])
         bodies.append(body)
 
     # Pass 2: belt populations
-    inner_belt = generate_belt(key, "inner", "rocky_dwarf", star, Habitability_Data, Planet_Data)
-    outer_belt = generate_belt(key, "outer", "icy_dwarf",   star, Habitability_Data, Planet_Data)
+    inner_belt = generate_belt(key, "inner", "rocky_dwarf", star, Habitability_Data, Planet_Data, Model_Data)
+    outer_belt = generate_belt(key, "outer", "icy_dwarf",   star, Habitability_Data, Planet_Data, Model_Data)
 
     return {
         "star":          star,

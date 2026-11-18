@@ -38,6 +38,12 @@
             "giant_shepherding": 1.3,
             "lambda_range": [0.5, 8.0],
             "min_spacing_au": 0.01
+        },
+        "_comment_orbits": "Orbit shape per body type. Eccentricity and inclination (degrees, relative to the system plane) are Rayleigh-distributed with the given sigma, truncated at max. Planet values follow Kepler multi-planet systems (sigma_e ~0.05, sigma_i ~1-2 deg); dwarf values follow the asteroid belt (e ~0.1-0.15, i ~10 deg). Ascending node and argument of periapsis are uniform 0-360 deg. Planet spacing uses k mutual Hill radii between one body's apoapsis and the next body's periapsis.",
+        "orbits": {
+            "rocky": {"eccentricity_sigma": 0.05, "eccentricity_max": 0.5, "inclination_sigma_deg": 1.5, "inclination_max_deg": 15.0},
+            "giant": {"eccentricity_sigma": 0.06, "eccentricity_max": 0.5, "inclination_sigma_deg": 1.5, "inclination_max_deg": 15.0},
+            "dwarf": {"eccentricity_sigma": 0.10, "eccentricity_max": 0.4, "inclination_sigma_deg": 7.0,  "inclination_max_deg": 40.0}
         }
     },
     "planetary": {
@@ -86,7 +92,9 @@
         "_comment_giant_classifier": "Giants between the Planet_Data mass bounds: P(gas giant) = sigmoid((M - midpoint) / width) + zone bias, capped at max. Zone bias = bias_max x (zone_reach - SMA / ice line), clamped to [0, bias_max] (ice line floored at ice_line_floor_au).",
         "giant_classifier": {"midpoint": 60.0, "width": 15.0, "zone_bias_max": 0.2, "zone_reach": 1.5, "ice_line_floor_au": 0.01, "max": 0.95},
         "_comment_rotation": "Equatorial rotation speed (km/s), drawn uniformly.",
-        "equatorial_speed_range_kms": [0, 2]
+        "equatorial_speed_range_kms": [0, 2],
+        "_comment_axial_tilt": "Axial tilt (obliquity, degrees). Usually Rayleigh(sigma_deg) truncated at max_deg; with high_tilt_probability the spin axis is instead random in 3D (0-180 deg, weighted toward 90), giving Uranus-like tilts or retrograde Venus-like spin (> 90). Descriptive only: climate uses the annual global average, which tilt does not change.",
+        "axial_tilt": {"sigma_deg": 20.0, "max_deg": 90.0, "high_tilt_probability": 0.15}
     },
     "atmosphere": {
         "_comment_gases": "Order matters (escape draws happen in this order). zones = body types that can hold the gas (amounts come from geochemistry). condense = 1-atm boiling/frost point and latent heat, for Clausius-Clapeyron condensation caps (water is handled separately). dof = degrees of freedom (3 monatomic, 5 diatomic, 6 nonlinear, 7 CO2), sets the adiabat. ir_strength / ir_saturation_atm = infrared optical depth curve, see greenhouse.",
@@ -346,6 +354,8 @@
             "beta_floor": 2.0,
             "scale": 0.35
         },
+        "_comment_inclination": "Moon inclination (degrees) to the parent's equator: Rayleigh(sigma_deg) truncated at max_deg. Regular moons sit within ~1 deg of the equator.",
+        "inclination": {"sigma_deg": 1.0, "max_deg": 10.0},
         "_comment_volcanic_factor": "Volcanic factor = slope x log10(tidal flux) + intercept, clamped to [0, max]. Io ~2 W/m^2 -> ~1.0.",
         "volcanic_factor": {"slope": 0.3, "intercept": 0.8, "max": 1.5},
         "_comment_flux_estimate": "Pre-generation disruption check: representative k2, Q, eccentricity and radius exponent (R = M^radius_exponent).",

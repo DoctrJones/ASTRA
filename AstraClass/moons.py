@@ -1,5 +1,6 @@
 import json, random, math
 from .config import project_path
+from .orbital import TruncatedRayleigh
 
 with open(project_path("Model_Data.json"), "r") as f:
     Model = json.load(f)["moons"]
@@ -291,14 +292,13 @@ def GenerateMoon(key, index, moon_index, moon_sma_m, moon_type, parent_mass_Me,
                  parent_subclass, parent_sma_AU, parent_radius_Re,
                  star_lo, star_r, star_t, star_metallicity, eccentricity,
                  tidal_params, Habitability_Data, star_zones, parent_name,
-                 Planet_Data):
+                 Planet_Data, parent_eccentricity=0.0):
     """Generates a single moon. Branches into full planetary pipeline for
     moons >= Model_Data moons.planetary_threshold, simplified pipeline for smaller moons."""
 
     from .planetary import (BodyMassGeneration, BodyRadiusGeneration,
                              BodyVolumeCalculation, BodyDensityCalculation,
-                             BodySurfaceGravity, BodyCoreCaluclation,
-                             BodyOrbitalMechanicsCaluclation)
+                             BodySurfaceGravity, BodyCoreCalculation)
     from .atmosphere import BodyAtmospherics
     from .habitability import BodyHabitability
     from .tectonics import BodyTectonics
@@ -321,10 +321,15 @@ def GenerateMoon(key, index, moon_index, moon_sma_m, moon_type, parent_mass_Me,
     Q_val   = random.uniform(params["Q_min"], params["Q_max"])
     k2_val  = params["k2"]
 
+    # Inclination to the parent's equator (own seed stream, so nothing else shifts)
+    random.seed(key + str(index) + "mooninc" + str(moon_index))
+    inclination = TruncatedRayleigh(Model["inclination"]["sigma_deg"], Model["inclination"]["max_deg"])
+
     orbit_block = {
         "SMA_parent":     {"value": round(moon_sma_AU_parent, 6), "unit": "AU"},
         "SMA_parent_km":  {"value": round(moon_sma_m / 1000, 1), "unit": "km"},
         "eccentricity":   {"value": eccentricity},
+        "inclination":    {"value": round(inclination, 3), "unit": "deg", "note": "Relative to the parent's equator"},
         "orbital_period": {"value": orbital_period_hrs, "unit": "hours"},
         "orbital_speed":  {"value": orbital_speed_kms,  "unit": "km/s"},
     }
@@ -344,7 +349,7 @@ def GenerateMoon(key, index, moon_index, moon_sma_m, moon_type, parent_mass_Me,
         moon_volume   = BodyVolumeCalculation(moon_radius)
         moon_density  = BodyDensityCalculation(moon_mass, moon_volume)
         moon_gravity  = BodySurfaceGravity(moon_mass, moon_radius)
-        _, moon_core  = BodyCoreCaluclation(moon_key, star_metallicity, "rocky", moon_mass, index)
+        _, moon_core  = BodyCoreCalculation(moon_key, star_metallicity, "rocky", moon_mass, index)
         moon_dynamo   = moon_core["Dynamo_Factor"]["value"]
 
         # Tidal heating using full radius
@@ -362,7 +367,8 @@ def GenerateMoon(key, index, moon_index, moon_sma_m, moon_type, parent_mass_Me,
             Body_Subclass=moon_subclass, Subclass_Data=moon_subclass_data,
             Tidal_Heat_Flux=tidal_flux_Wm2,
             seed_suffix="M" + str(moon_index),
-            Star_Metallicity=star_metallicity, Star_IceLine=star_zones["Star_IceLine"]
+            Star_Metallicity=star_metallicity, Star_IceLine=star_zones["Star_IceLine"],
+            Eccentricity=parent_eccentricity
         )
 
         sp = moon_atmo["Surface_Pressure"]["value"]
@@ -462,7 +468,8 @@ def GenerateMoon(key, index, moon_index, moon_sma_m, moon_type, parent_mass_Me,
         Body_Subclass=None, Subclass_Data=None,
         Tidal_Heat_Flux=tidal_flux_Wm2,
         seed_suffix="M" + str(moon_index),
-        Star_Metallicity=star_metallicity, Star_IceLine=star_zones["Star_IceLine"]
+        Star_Metallicity=star_metallicity, Star_IceLine=star_zones["Star_IceLine"],
+        Eccentricity=parent_eccentricity
     )
 
     moon_tectonics = MoonTectonicsStub(moon_dynamo, tidal_factor, moon_mass, moon_type)
@@ -532,8 +539,10 @@ def GenerateMoons(key, index, body_type, body_subclass, subclass_data,
                   body_mass_Me, body_radius_Re, body_density_kgkm3,
                   body_sma_AU, body_hill_radius_AU, body_name,
                   star_lo, star_r, star_t, star_metallicity, star_zones,
-                  Habitability_Data, Planet_Data):
-    """Places all moon candidates. Returns (moons[], rings{}, roche_m)."""
+                  Habitability_Data, Planet_Data, body_eccentricity=0.0):
+    """Places all moon candidates. Returns (moons[], rings{}, roche_m).
+    body_hill_radius_AU should be the Hill radius at the parent's periapsis.
+    body_eccentricity is the parent's orbit around the star (moons share its climate)."""
 
     if body_type not in ("giant", "rocky") or subclass_data is None:
         return [], {"present": False, "roche_failures": 0}, 0.0
@@ -599,7 +608,7 @@ def GenerateMoons(key, index, body_type, body_subclass, subclass_data,
             body_mass_Me, body_subclass, body_sma_AU, body_radius_Re,
             star_lo, star_r, star_t, star_metallicity, ecc,
             tidal_params, Habitability_Data, star_zones, body_name,
-            Planet_Data
+            Planet_Data, parent_eccentricity=body_eccentricity
         )
 
         # --- Tidal disruption post-check ---
